@@ -299,6 +299,74 @@ class ConcurrentAuthorizeWithOtherPasswordsTest(RPCClientTestCase):
         self.assertEqual(self.client.password, "second")
 
 
+class AuthorizeAgainTest(RPCClientTestCase):
+
+    replies = (
+        "<boinc_gui_rpc_reply><nonce>1</nonce></boinc_gui_rpc_reply>",
+        "<boinc_gui_rpc_reply><authorized/></boinc_gui_rpc_reply>",
+        "<boinc_gui_rpc_reply><nonce>2</nonce></boinc_gui_rpc_reply>",
+        "<boinc_gui_rpc_reply><authorized/></boinc_gui_rpc_reply>",
+    )
+
+    async def test_an_authorized_connection_is_not_authorized_again(self):
+        # BOINC hangs up on a second auth1, so nothing is sent
+        self.assertIs(await self.client.authorize(), True)
+        self.assertIs(await self.client.authorize("secret"), True)
+        self.assertEqual(
+            self.boinc.requests,
+            ["<auth1/>", f"<auth2><nonce_hash>{md5(b'1secret').hexdigest()}</nonce_hash></auth2>"],
+        )
+        self.assertTrue(self.client.connected)
+
+    async def test_a_new_connection_is_authorized_again(self):
+        await self.client.authorize()
+        await self.client.close()
+        await self.client.connect()
+        self.assertIs(await self.client.authorize(), True)
+        self.assertEqual(
+            self.boinc.requests,
+            [
+                "<auth1/>",
+                f"<auth2><nonce_hash>{md5(b'1secret').hexdigest()}</nonce_hash></auth2>",
+                "<auth1/>",
+                f"<auth2><nonce_hash>{md5(b'2secret').hexdigest()}</nonce_hash></auth2>",
+            ],
+        )
+
+
+class ConcurrentReconnectTest(RPCClientTestCase):
+
+    replies = (
+        "<boinc_gui_rpc_reply><nonce>1</nonce></boinc_gui_rpc_reply>",
+        "<boinc_gui_rpc_reply><authorized/></boinc_gui_rpc_reply>",
+    )
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await asyncio.wait_for(self.boinc.connected.wait(), 5)
+        await self.boinc.hang_up()
+        # The client learns about it once the event loop passes it on
+        for _ in range(500):
+            if not self.client.connected:
+                break
+            await asyncio.sleep(0.01)
+
+    async def test_tasks_that_find_the_connection_down_connect_and_authorize_once(self):
+        async def reconnect():
+            if not self.client.connected:
+                await self.client.connect()
+                await self.client.authorize()
+
+        await asyncio.gather(reconnect(), reconnect())
+        # The first connection, from asyncSetUp, and only one more
+        self.assertEqual(self.boinc.connections, 2)
+        self.assertEqual(
+            self.boinc.requests,
+            ["<auth1/>", f"<auth2><nonce_hash>{md5(b'1secret').hexdigest()}</nonce_hash></auth2>"],
+        )
+        self.assertTrue(self.client.connected)
+
+
 class InvalidReplyTest(RPCClientTestCase):
 
     replies = ("<html/>",)

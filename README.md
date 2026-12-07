@@ -94,8 +94,8 @@ To manage the connection:
 
 | Method | Does |
 | --- | --- |
-| `authorize(password=None)` | Authorizes the connection. Needed for the requests that change something, and for every request from another host |
-| `connect()` | Connects again, after the connection was dropped or closed. Call `authorize()` next |
+| `authorize(password=None)` | Authorizes the connection. Needed for the requests that change something, and for every request from another host. On a connection already authorized with the same password, it sends nothing |
+| `connect()` | Connects again, after the connection was dropped or closed. Call `authorize()` next. Calls made at once open one connection |
 | `close()` | Closes the connection |
 | `connected` | Whether there is a connection |
 
