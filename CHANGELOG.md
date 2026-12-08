@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.2
 
 - **Fixed** tasks that find the connection down and each call `connect()` and `authorize()` at
   once, such as a poll and a command of the same program. Each `connect()` opened a connection of
