@@ -9,8 +9,8 @@
 | aioboinc/\_raw\_client.py |      101 |        2 |       16 |        0 |     98% |     33-34 |
 | aioboinc/\_types.py       |       36 |        0 |        0 |        0 |    100% |           |
 | aioboinc/exceptions.py    |        7 |        0 |        0 |        0 |    100% |           |
-| aioboinc/rpc\_client.py   |      236 |        0 |       26 |        0 |    100% |           |
-| **TOTAL**                 |  **526** |    **2** |   **78** |    **0** | **99%** |           |
+| aioboinc/rpc\_client.py   |      238 |        0 |       26 |        0 |    100% |           |
+| **TOTAL**                 |  **528** |    **2** |   **78** |    **0** | **99%** |           |
 
 
 ## Setup coverage badge
