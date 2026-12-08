@@ -4,10 +4,9 @@
 
 - **Fixed** tasks that find the connection down and each call `connect()` and `authorize()` at
   once, such as a poll and a command of the same program. Each `connect()` opened a connection of
-  its own, the last one replacing the others, sometimes while one of them was being authorized, so
-  BOINC could answer it as unauthorized. Now calls to `connect()` made at once open one connection,
-  and `authorize()` on a connection it already authorized with the same password sends nothing and
-  returns `True`, as BOINC hangs up on a second authorization anyway.
+  its own, the last one replacing the others without closing them, and against a real BOINC client
+  both tasks failed with `BOINCConnectionError`. Now calls to `connect()` made at once open one
+  connection, and each task authorizes it in turn.
 
 ## 0.12.1
 

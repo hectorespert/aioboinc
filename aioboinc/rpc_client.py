@@ -127,8 +127,6 @@ class RPCClient:
         self._lock = asyncio.Lock()
         # Tasks that find the connection down and connect() at once open only one
         self._connect_lock = asyncio.Lock()
-        # The connection authorize() authorized last, by its writer, and the password it used
-        self._authorized: tuple[asyncio.StreamWriter | None, str] | None = None
         self.password = password
 
     async def __aenter__(self) -> "RPCClient":
@@ -155,7 +153,8 @@ class RPCClient:
 
         Connecting does not authorize: call authorize() next. Calls made at once, for example by
         tasks that each find the connection down, open only one connection: the others wait for
-        it and use it.
+        it and use it. Each can then authorize() it, as BOINC accepts authorizing a connection
+        again once it is authorized.
 
         Raises:
             BOINCConnectionError: The host could not be reached.
@@ -179,9 +178,6 @@ class RPCClient:
 
         Without it BOINC refuses the requests that change something, and every request from
         another host. It lasts as long as the connection: after a new connect(), call it again.
-        On a connection it already authorized with the same password it sends nothing and returns
-        True, as BOINC hangs up on a second authorization. So tasks that each connect() and
-        authorize() when they find the connection down can do it at once.
 
         Args:
             password: The password to use, kept for the next calls. Without one, the last one
@@ -206,28 +202,13 @@ class RPCClient:
                 self.password = password
             if self.password is None:
                 raise BOINCAuthError(f"No password to authorize at {self._raw_client.host} with")
-            if self._is_authorized(self.password):
-                return True
             try:
-                authorized = await self._authorize(self.password)
+                return await self._authorize(self.password)
             except BaseException:
                 # The server hangs up after a failed authorization, and after a second auth1. So
                 # whatever stops the two steps half way, the next try needs a new connection.
                 self._raw_client._abort()
                 raise
-            self._authorized = (self._raw_client._writer, self.password)
-            return authorized
-
-    def _is_authorized(self, password: str) -> bool:
-        """
-        Whether authorize() authorized the current connection with this password
-
-        A new connection has a new writer, so it is not, even with the same password.
-        """
-        if self._authorized is None or not self.connected:
-            return False
-        writer, authorized_with = self._authorized
-        return writer is self._raw_client._writer and authorized_with == password
 
     async def _authorize(self, password: str):
         host = self._raw_client.host
