@@ -125,6 +125,8 @@ class RPCClient:
         # One connection carries one exchange at a time: a reply has no id to match it to its
         # request, so requests made at once wait for their turn.
         self._lock = asyncio.Lock()
+        # Tasks that find the connection down and connect() at once open only one
+        self._connect_lock = asyncio.Lock()
         self.password = password
 
     async def __aenter__(self) -> "RPCClient":
@@ -149,14 +151,18 @@ class RPCClient:
         """
         Connect to the BOINC client, unless already connected
 
-        Connecting does not authorize: call authorize() next.
+        Connecting does not authorize: call authorize() next. Calls made at once, for example by
+        tasks that each find the connection down, open only one connection: the others wait for
+        it and use it. Each can then authorize() it, as BOINC accepts authorizing a connection
+        again once it is authorized.
 
         Raises:
             BOINCConnectionError: The host could not be reached.
             BOINCTimeoutError: The host did not accept the connection in time.
         """
-        if not self.connected:
-            await self._raw_client.connect()
+        async with self._connect_lock:
+            if not self.connected:
+                await self._raw_client.connect()
 
     async def close(self):
         """

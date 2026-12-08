@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Fixed** tasks that find the connection down and each call `connect()` and `authorize()` at
+  once, such as a poll and a command of the same program. Each `connect()` opened a connection of
+  its own, the last one replacing the others without closing them, and against a real BOINC client
+  both tasks failed with `BOINCConnectionError`. Now calls to `connect()` made at once open one
+  connection, and each task authorizes it in turn.
+
 ## 0.12.1
 
 - **Fixed** an empty reply of `exchange_versions()`, `get_acct_mgr_info()`, `get_cc_status()` or
