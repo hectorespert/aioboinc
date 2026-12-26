@@ -57,8 +57,8 @@ show_missing = true
 files = ["aioboinc"]
 # The oldest version supported, so nothing newer slips in unnoticed.
 python_version = "3.11"
-warn_unused_ignores = true
-warn_redundant_casts = true
+# Every function annotated, so a program that checks its own types with mypy --strict can call them
+strict = true
 warn_unreachable = true
 
 [tool.ruff]

@@ -9,7 +9,7 @@ https://github.com/BOINC/boinc/wiki/GuiRpcProtocol#requests-and-replies
 import asyncio
 import xml.etree.ElementTree as ET
 from hashlib import md5
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from ._constants import Mode
 from ._parse import Project, parse_generic, parse_project, parse_result, parse_state, with_flags
@@ -39,8 +39,9 @@ __all__ = ["BOINCClientError", "Mode", "RPCClient", "init_rpc_client"]
 async def init_rpc_client(
     # timeout is not a limit on this call, which asyncio.timeout() around it would replace, but
     # the one the client keeps for connecting and for every request afterwards.
-    host: str, password=None, port=GUI_RPC_DEFAULT_PORT, timeout: float | None = DEFAULT_TIMEOUT,  # noqa: ASYNC109
-):
+    host: str, password: str | None = None, port: int = GUI_RPC_DEFAULT_PORT,
+    timeout: float | None = DEFAULT_TIMEOUT,  # noqa: ASYNC109
+) -> "RPCClient":
     """
     Create a client and connect it to a BOINC client
 
@@ -68,7 +69,7 @@ async def init_rpc_client(
     return c
 
 
-def _append_project_element(root: ET.Element, project_url: Project | str, name):
+def _append_project_element(root: ET.Element, project_url: Project | str, name: str) -> None:
     url = ET.SubElement(root, Tag.PROJECT_URL)
     url.text = str(project_url)
     name_e = ET.SubElement(root, Tag.NAME)
@@ -113,9 +114,9 @@ class RPCClient:
     """
 
     def __init__(
-        self, host: str, password=None, port=GUI_RPC_DEFAULT_PORT,
+        self, host: str, password: str | None = None, port: int = GUI_RPC_DEFAULT_PORT,
         timeout: float | None = DEFAULT_TIMEOUT,
-    ):
+    ) -> None:
         """
         Create a client, without connecting it: use it with async with, or call connect()
 
@@ -134,7 +135,7 @@ class RPCClient:
         await self.connect()
         return self
 
-    async def __aexit__(self, *exc_info) -> None:
+    async def __aexit__(self, *exc_info: object) -> None:
         await self.close()
 
     @property
@@ -147,7 +148,7 @@ class RPCClient:
         """
         return self._raw_client.connected
 
-    async def connect(self):
+    async def connect(self) -> None:
         """
         Connect to the BOINC client, unless already connected
 
@@ -164,7 +165,7 @@ class RPCClient:
             if not self.connected:
                 await self._raw_client.connect()
 
-    async def close(self):
+    async def close(self) -> None:
         """
         Close the connection to the BOINC client
 
@@ -172,7 +173,7 @@ class RPCClient:
         """
         await self._raw_client.close()
 
-    async def authorize(self, password=None):
+    async def authorize(self, password: str | None = None) -> Literal[True]:
         """
         Authorize the connection with the GUI RPC password
 
@@ -210,7 +211,7 @@ class RPCClient:
                 self._raw_client._abort()
                 raise
 
-    async def _authorize(self, password: str):
+    async def _authorize(self, password: str) -> Literal[True]:
         host = self._raw_client.host
         nonce = self._check_reply((await self._raw_client.request(ET.Element(Tag.AUTH1)))[0])
         if nonce.tag != Tag.NONCE or nonce.text is None:
@@ -226,7 +227,7 @@ class RPCClient:
             raise BOINCProtocolError(f"{host} did not answer auth2 with authorized")
         return True
 
-    async def _request(self, req: ET.Element, reply_tag: str | None = None):
+    async def _request(self, req: ET.Element, reply_tag: str | None = None) -> ET.Element:
         """
         Raises BOINCAuthError if the server refuses the request for want of authorize(),
         BOINCCommandError if it answers with an error, and BOINCProtocolError if the reply is not
@@ -234,7 +235,7 @@ class RPCClient:
         """
         return (await self._request_reply(req, reply_tag))[0]
 
-    async def _request_reply(self, req: ET.Element, reply_tag: str | None = None):
+    async def _request_reply(self, req: ET.Element, reply_tag: str | None = None) -> ET.Element:
         """
         As _request(), returning the boinc_gui_rpc_reply element, for a reply of more than one
         element
@@ -260,7 +261,7 @@ class RPCClient:
             raise BOINCCommandError(reply.text)
         return reply
 
-    async def _request_auth(self, req: ET.Element):
+    async def _request_auth(self, req: ET.Element) -> Literal[True] | ET.Element:
         """
         Returns:
             True if answer was a single "success" tag
@@ -271,7 +272,7 @@ class RPCClient:
         return self.evaluate_reply(await self._request(req))
 
     @staticmethod
-    def evaluate_reply(reply: ET.Element):
+    def evaluate_reply(reply: ET.Element) -> Literal[True] | ET.Element:
         """
         Read the reply to a request that changes something
 
@@ -293,7 +294,7 @@ class RPCClient:
             {"major": 7, "minor": 16, "release": 3}.
         """
         req = ET.Element(Tag.EXCHANGE_VERSIONS)
-        return parse_generic(await self._request(req, Tag.SERVER_VERSION))
+        return cast(Version, parse_generic(await self._request(req, Tag.SERVER_VERSION)))
 
     async def get_acct_mgr_info(self) -> AcctMgrInfo:
         """
@@ -306,10 +307,8 @@ class RPCClient:
             with cookie_failure_url, when the account manager needs a cookie from its website.
         """
         req = ET.Element(Tag.ACCT_MGR_INFO)
-        return with_flags(
-            parse_generic(await self._request(req, Tag.ACCT_MGR_INFO)),
-            (Tag.HAVE_CREDENTIALS, Tag.COOKIE_REQUIRED),
-        )
+        reply = parse_generic(await self._request(req, Tag.ACCT_MGR_INFO))
+        return cast(AcctMgrInfo, with_flags(reply, (Tag.HAVE_CREDENTIALS, Tag.COOKIE_REQUIRED)))
 
     async def get_cc_status(self) -> CcStatus:
         """
@@ -325,9 +324,8 @@ class RPCClient:
             BOINC Manager to quit.
         """
         req = ET.Element(Tag.GET_CC_STATUS)
-        return with_flags(
-            parse_generic(await self._request(req, Tag.CC_STATUS)), (Tag.MANAGER_MUST_QUIT,)
-        )
+        reply = parse_generic(await self._request(req, Tag.CC_STATUS))
+        return cast(CcStatus, with_flags(reply, (Tag.MANAGER_MUST_QUIT,)))
 
     async def get_daily_xfer_history(self) -> list[DailyXfer]:
         """
@@ -374,7 +372,7 @@ class RPCClient:
             A list with a dict for each transfer, [] when there is none.
         """
         req = ET.Element(Tag.GET_FILE_TRANSFERS)
-        return parse_generic(await self._request(req, Tag.FILE_TRANSFERS))
+        return cast(list[FileTransfer], parse_generic(await self._request(req, Tag.FILE_TRANSFERS)))
 
     async def get_host_info(self) -> HostInfo:
         """
@@ -393,7 +391,7 @@ class RPCClient:
             docker_type and docker_compose_type are a DockerType.
         """
         req = ET.Element(Tag.GET_HOST_INFO)
-        return parse_generic(await self._request(req, Tag.HOST_INFO))
+        return cast(HostInfo, parse_generic(await self._request(req, Tag.HOST_INFO)))
 
     async def get_message_count(self) -> int:
         """
@@ -403,9 +401,9 @@ class RPCClient:
             The number, an int. It is also the count of messages since the client started.
         """
         req = ET.Element(Tag.GET_MESSAGE_COUNT)
-        return parse_generic(await self._request(req, Tag.SEQNO))
+        return cast(int, parse_generic(await self._request(req, Tag.SEQNO)))
 
-    async def get_messages(self, seqno=0, translatable=False) -> list[Message]:
+    async def get_messages(self, seqno: int = 0, translatable: bool = False) -> list[Message]:
         """
         Get the messages of the event log newer than a sequence number
 
@@ -425,7 +423,7 @@ class RPCClient:
         s.text = str(seqno)
         if translatable:
             ET.SubElement(req, Tag.TRANSLATABLE)
-        return parse_generic(await self._request(req, Tag.MSGS))
+        return cast(list[Message], parse_generic(await self._request(req, Tag.MSGS)))
 
     async def get_state(self) -> ClientState:
         """
@@ -498,7 +496,7 @@ class RPCClient:
         reply = await self._request_reply(req, Tag.NEWER_VERSION)
         return cast(NewerVersion, {c.tag: parse_generic(c) for c in reply})
 
-    async def get_notices(self, seqno=0) -> Notices:
+    async def get_notices(self, seqno: int = 0) -> Notices:
         """
         Get the notices newer than a sequence number, as the Notices tab of the BOINC Manager
         shows them: from the projects' news feeds, their schedulers and the client itself
@@ -521,7 +519,7 @@ class RPCClient:
         """
         return await self._get_notices(Tag.GET_NOTICES, seqno)
 
-    async def get_notices_public(self, seqno=0) -> Notices:
+    async def get_notices_public(self, seqno: int = 0) -> Notices:
         """
         Get the notices that are not private, which needs no authorize()
 
@@ -533,7 +531,7 @@ class RPCClient:
         """
         return await self._get_notices(Tag.GET_NOTICES_PUBLIC, seqno)
 
-    async def _get_notices(self, tag: str, seqno) -> Notices:
+    async def _get_notices(self, tag: str, seqno: int) -> Notices:
         req = ET.Element(tag)
         s = ET.SubElement(req, Tag.SEQNO)
         s.text = str(seqno)
@@ -581,7 +579,7 @@ class RPCClient:
         req = ET.Element(Tag.GET_PROJECT_STATUS)
         return [parse_project(c) for c in await self._request(req, Tag.PROJECTS)]
 
-    async def get_results(self, active_only=False) -> list[Result]:
+    async def get_results(self, active_only: bool = False) -> list[Result]:
         """
         Get the tasks
 
@@ -606,7 +604,7 @@ class RPCClient:
     # Controlling the server
     ######################################################################
 
-    async def abort_result(self, project_url, name):
+    async def abort_result(self, project_url: Project | str, name: str) -> Literal[True] | ET.Element:
         """
         Abort a task: BOINC stops it and reports it to its project as aborted. It cannot be undone.
 
@@ -623,7 +621,7 @@ class RPCClient:
         _append_project_element(req, project_url, name)
         return await self._request_auth(req)
 
-    async def suspend_result(self, project_url, name):
+    async def suspend_result(self, project_url: Project | str, name: str) -> Literal[True] | ET.Element:
         """
         Suspend a task until resume_result()
 
@@ -640,7 +638,7 @@ class RPCClient:
         _append_project_element(req, project_url, name)
         return await self._request_auth(req)
 
-    async def resume_result(self, project_url, name):
+    async def resume_result(self, project_url: Project | str, name: str) -> Literal[True] | ET.Element:
         """
         Resume a task suspended by suspend_result()
 
@@ -657,7 +655,7 @@ class RPCClient:
         _append_project_element(req, project_url, name)
         return await self._request_auth(req)
 
-    async def update_project(self, project: Project | str):
+    async def update_project(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Contact the project now, to report the tasks done and ask for work, as Update in the BOINC
         Manager, even if it is backed off
@@ -672,7 +670,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_UPDATE, project)
 
-    async def suspend_project(self, project: Project | str):
+    async def suspend_project(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Stop computing and transferring the tasks of a project until resume_project()
 
@@ -686,7 +684,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_SUSPEND, project)
 
-    async def resume_project(self, project: Project | str):
+    async def resume_project(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Resume a project suspended by suspend_project()
 
@@ -700,7 +698,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_RESUME, project)
 
-    async def no_new_tasks(self, project: Project | str):
+    async def no_new_tasks(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Stop asking a project for work, as No new tasks in the BOINC Manager, until
         allow_new_tasks(). The tasks it has are still computed and reported.
@@ -715,7 +713,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_NOMOREWORK, project)
 
-    async def allow_new_tasks(self, project: Project | str):
+    async def allow_new_tasks(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Ask a project for work again after no_new_tasks(), as Allow new tasks in the BOINC Manager
 
@@ -729,7 +727,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_ALLOWMOREWORK, project)
 
-    async def reset_project(self, project: Project | str):
+    async def reset_project(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Reset a project, as Reset project in the BOINC Manager: abort its tasks, without reporting
         them, and delete its files, which it downloads again. It stays attached. It cannot be
@@ -745,7 +743,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_RESET, project)
 
-    async def detach_project(self, project: Project | str):
+    async def detach_project(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Detach from a project, as Remove in the BOINC Manager: reset it and forget it. It cannot be
         undone, and the work done on its tasks is lost; to keep it, see detach_project_when_done().
@@ -761,7 +759,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_DETACH, project)
 
-    async def detach_project_when_done(self, project: Project | str):
+    async def detach_project_when_done(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Detach from a project once its tasks are done and reported, without asking it for work
         meanwhile, as no_new_tasks() does. Until then dont_detach_project_when_done() cancels it.
@@ -778,7 +776,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_DETACH_WHEN_DONE, project)
 
-    async def dont_detach_project_when_done(self, project: Project | str):
+    async def dont_detach_project_when_done(self, project: Project | str) -> Literal[True] | ET.Element:
         """
         Cancel detach_project_when_done(), and ask the project for work again, as
         allow_new_tasks() does
@@ -793,7 +791,7 @@ class RPCClient:
         """
         return await self._project_op(Tag.PROJECT_DONT_DETACH_WHEN_DONE, project)
 
-    async def retry_file_transfer(self, project_url: Project | str, name: str):
+    async def retry_file_transfer(self, project_url: Project | str, name: str) -> Literal[True] | ET.Element:
         """
         Retry an upload or a download now, as Retry Now in the BOINC Manager, ending the backoff of
         the file and of the transfers of its project
@@ -810,7 +808,7 @@ class RPCClient:
         """
         return await self._file_transfer_op(Tag.RETRY_FILE_TRANSFER, project_url, name)
 
-    async def abort_file_transfer(self, project_url: Project | str, name: str):
+    async def abort_file_transfer(self, project_url: Project | str, name: str) -> Literal[True] | ET.Element:
         """
         Abort an upload or a download, as Abort Transfer in the BOINC Manager. The tasks that need
         the file fail, and the work done on them is lost. It cannot be undone.
@@ -827,7 +825,7 @@ class RPCClient:
         """
         return await self._file_transfer_op(Tag.ABORT_FILE_TRANSFER, project_url, name)
 
-    async def _file_transfer_op(self, tag: str, project_url: Project | str, name: str):
+    async def _file_transfer_op(self, tag: str, project_url: Project | str, name: str) -> Literal[True] | ET.Element:
         req = ET.Element(tag)
         url = ET.SubElement(req, Tag.PROJECT_URL)
         url.text = str(project_url)
@@ -835,13 +833,13 @@ class RPCClient:
         filename.text = name
         return await self._request_auth(req)
 
-    async def _project_op(self, tag: str, project: Project | str):
+    async def _project_op(self, tag: str, project: Project | str) -> Literal[True] | ET.Element:
         req = ET.Element(tag)
         url = ET.SubElement(req, Tag.PROJECT_URL)
         url.text = str(project)
         return await self._request_auth(req)
 
-    async def quit(self):
+    async def quit(self) -> Literal[True] | ET.Element:
         """
         Stop the BOINC client, and with it every task
 
@@ -853,7 +851,7 @@ class RPCClient:
         """
         return await self._request_auth(ET.Element(Tag.QUIT))
 
-    async def network_available(self):
+    async def network_available(self) -> Literal[True] | ET.Element:
         """
         Retry now the network communication BOINC has deferred, such as transfers that failed
 
@@ -862,7 +860,7 @@ class RPCClient:
         """
         return await self._request_auth(ET.Element(Tag.NETWORK_AVAILABLE))
 
-    async def run_benchmarks(self):
+    async def run_benchmarks(self) -> Literal[True] | ET.Element:
         """
         Run the CPU benchmarks now, as Run CPU benchmarks in the BOINC Manager, even when the
         configuration skips them. BOINC suspends the tasks while they run, with the suspend reason
@@ -874,7 +872,7 @@ class RPCClient:
         """
         return await self._request_auth(ET.Element(Tag.RUN_BENCHMARKS))
 
-    async def read_cc_config(self):
+    async def read_cc_config(self) -> Literal[True] | ET.Element:
         """
         Read again the configuration files of the BOINC client, cc_config.xml and the app_config.xml
         of the projects, as Read config files in the BOINC Manager, after changing them
@@ -885,7 +883,7 @@ class RPCClient:
         # BOINC writes every task after the success, which _request() leaves out
         return await self._request_auth(ET.Element(Tag.READ_CC_CONFIG))
 
-    async def read_global_prefs_override(self):
+    async def read_global_prefs_override(self) -> Literal[True] | ET.Element:
         """
         Read again the computing preferences of global_prefs_override.xml, as Read local prefs
         file in the BOINC Manager, after changing it
@@ -895,7 +893,7 @@ class RPCClient:
         """
         return await self._request_auth(ET.Element(Tag.READ_GLOBAL_PREFS_OVERRIDE))
 
-    async def reset_host_info(self):
+    async def reset_host_info(self) -> Literal[True] | ET.Element:
         """
         Find out again the description of the host, such as its CPUs, memory and disks, for a
         change BOINC has not noticed, as after adding memory to a virtual machine
@@ -905,7 +903,7 @@ class RPCClient:
         """
         return await self._request_auth(ET.Element(Tag.RESET_HOST_INFO))
 
-    async def set_language(self, language: str):
+    async def set_language(self, language: str) -> Literal[True] | ET.Element:
         """
         Set the language of the user, which BOINC sends to the projects in its requests to them
 
@@ -921,7 +919,7 @@ class RPCClient:
         a.text = language
         return await self._request_auth(req)
 
-    async def set_run_mode(self, mode: Mode, duration=0):
+    async def set_run_mode(self, mode: Mode, duration: float = 0) -> Literal[True] | ET.Element:
         """
         Set when BOINC may compute
 
@@ -939,7 +937,7 @@ class RPCClient:
         a.text = str(duration)
         return await self._request_auth(req)
 
-    async def set_network_mode(self, mode: Mode, duration=0):
+    async def set_network_mode(self, mode: Mode, duration: float = 0) -> Literal[True] | ET.Element:
         """
         Set when BOINC may use the network
 
@@ -957,7 +955,7 @@ class RPCClient:
         a.text = str(duration)
         return await self._request_auth(req)
 
-    async def set_gpu_mode(self, mode: Mode, duration=0):
+    async def set_gpu_mode(self, mode: Mode, duration: float = 0) -> Literal[True] | ET.Element:
         """
         Set when BOINC may use the GPU
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **Changed** every function and method to annotate its arguments and what it returns, so a program
+  that checks its types with `mypy --strict` can call `connect()`, `authorize()`, `close()` and the
+  requests that change something without `no-untyped-call` errors. `authorize()` returns
+  `Literal[True]`, and those requests, such as `set_run_mode()` or `update_project()`,
+  `Literal[True] | Element`, as `evaluate_reply()` does. Nothing changes at run time. mypy now
+  checks the package in strict mode.
+
 ## 0.12.2
 
 - **Fixed** tasks that find the connection down and each call `connect()` and `authorize()` at

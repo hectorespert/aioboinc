@@ -40,7 +40,9 @@ class _RPCClientRaw:
     Takes and returns XML Element objects
     """
 
-    def __init__(self, host: str, port=GUI_RPC_DEFAULT_PORT, timeout: float | None = DEFAULT_TIMEOUT):
+    def __init__(
+        self, host: str, port: int = GUI_RPC_DEFAULT_PORT, timeout: float | None = DEFAULT_TIMEOUT
+    ) -> None:
         self.host = host
         self.port = port
         self.timeout = timeout
@@ -58,7 +60,7 @@ class _RPCClientRaw:
             and not self._writer.is_closing()
         )
 
-    async def connect(self):
+    async def connect(self) -> None:
         # Let go of a connection the host hung up on before opening another
         self._abort()
         if _is_ipv6_address(self.host):
@@ -83,7 +85,7 @@ class _RPCClientRaw:
         except OSError as err:
             raise BOINCConnectionError(f"Could not connect to {self.host}: {err}") from err
 
-    async def close(self):
+    async def close(self) -> None:
         """
         Close the connection to the RPC server
         Safe to call more than once, or without having connected
@@ -96,7 +98,7 @@ class _RPCClientRaw:
         with contextlib.suppress(ConnectionError, OSError):
             await writer.wait_closed()
 
-    def _abort(self):
+    def _abort(self) -> None:
         """
         Drop the connection without waiting for it to close
         """
@@ -104,7 +106,7 @@ class _RPCClientRaw:
             self._writer.close()
         self._reader, self._writer = None, None
 
-    async def _write(self, message: bytes):
+    async def _write(self, message: bytes) -> None:
         if self._writer is None:
             raise BOINCConnectionError(f"Connection to {self.host} was not opened before writing")
         self._writer.write(message + END_OF_MESSAGE)
@@ -112,7 +114,7 @@ class _RPCClientRaw:
         # connection is lost.
         await self._writer.drain()
 
-    async def send(self, request: ET.Element):
+    async def send(self, request: ET.Element) -> None:
         """
         Send request to RPC server
         Returns once the request is written; the system may still be sending it
@@ -143,7 +145,7 @@ class _RPCClientRaw:
             raise BOINCProtocolError(f"Got an invalid reply from {self.host}")
         return resp_e
 
-    async def request(self, request: ET.Element):
+    async def request(self, request: ET.Element) -> ET.Element:
         """
         Send request to server and return reply, as receive() does
         Raises BOINCTimeoutError if the reply takes longer than the timeout, and
@@ -180,7 +182,7 @@ class _RPCClientRaw:
             self._abort()
             raise
 
-    async def _exchange(self, request: ET.Element):
+    async def _exchange(self, request: ET.Element) -> ET.Element:
         await self.send(request)
         return await self.receive()
 
