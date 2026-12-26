@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.3
 
 - **Changed** every function and method to annotate its arguments and what it returns, so a program
   that checks its types with `mypy --strict` can call `connect()`, `authorize()`, `close()` and the
