@@ -499,7 +499,7 @@ def parse_coprocs(e: ET.Element) -> dict[str, Any]:
     return {GPU_RESOURCE.get(c.tag) or c.findtext(Tag.TYPE) or c.tag: parse_generic(c) for c in e}
 
 
-def parse_generic(e: ET.Element):
+def parse_generic(e: ET.Element) -> Any:
     if e.tag == Tag.COPROCS:
         return parse_coprocs(e)
     if e.tag in LIST_TAG:
@@ -706,19 +706,19 @@ class Project:
     scheduler_rpc_in_progress: bool = False
     use_symlinks: bool = False
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.__dict__ = kwargs
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         return str(other) == str(self)
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         # Defining __eq__ alone makes a class unhashable. A project equals its URL, so it hashes
         # like its URL, and either can look the other up in a set or a dict.
         return hash(str(self))
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return f"<Project {self.master_url}, {self.__dict__}>"
 
-    def __str__(self):
+    def __str__(self) -> str:
         return self.master_url
